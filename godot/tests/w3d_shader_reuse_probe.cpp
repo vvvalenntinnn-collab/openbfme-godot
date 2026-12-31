@@ -48,12 +48,18 @@ public:
 		{
 			auto a = std::make_unique<W3DMaterialFactory>(fs);
 			auto b = std::make_unique<W3DMaterialFactory>(fs);
+#ifndef SHADER_REUSE_BASELINE
+			LoadProfile profile;
+#endif
 			Ref<Shader> first = a->Get_Shader(key);
 			Ref<Shader> second = b->Get_Shader(key);
 			firstId = first->get_instance_id();
 			checks["same permutation across factories shares resource"] = first.ptr() == second.ptr();
 			checks["different programs never alias"] = unrelated->Get_Shader(other).ptr() != first.ptr() && unrelated->Get_Shader(other)->get_code() != first->get_code();
 			checks["local repeated request is stable"] = a->Get_Shader(key).ptr() == first.ptr();
+#ifndef SHADER_REUSE_BASELINE
+			checks["two factory misses create one shader"] = profile.shaderMisses == 2 && profile.shaderCreations == 1;
+#endif
 			checks["local reports count requested permutations"] = a->Shader_Count() == 1 && b->Shader_Count() == 1 && a->All_Shaders().size() == 1;
 			{
 				W3DMaterialFactory equivalent(fs);
@@ -131,6 +137,20 @@ public:
 			W3DMaterialFactory fresh(fs);
 			fresh.Get_Shader(key);
 			checks["cache miss prunes all expired matrix metadata"] = testCacheEntryCount == 1;
+		}
+		{
+			W3DMaterialFactory factory(fs);
+			factory.Set_Alpha_Override(true);
+			MeshRenderData mesh{};
+			mesh.Surfaces.emplace_back();
+			MeshModelClass source;
+			LoadProfile profile;
+			factory.Surface_Key(mesh, mesh.Surfaces.front(), source, false);
+			checks["key inspection avoids material creation"] = profile.materials == 0 && profile.shaderMisses == 0;
+			const auto first = factory.Create(mesh, mesh.Surfaces.front(), source, false, false);
+			const auto second = factory.Create(mesh, mesh.Surfaces.front(), source, false, false);
+			checks["two materials share one new shader binding"] = first.Material.ptr() != second.Material.ptr() &&
+				profile.materials == 2 && profile.firstBindings == 1 && profile.shaderCreations == 1 && profile.textureBindings == 0;
 		}
 #endif
 		return checks;

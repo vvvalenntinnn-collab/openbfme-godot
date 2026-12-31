@@ -11,6 +11,10 @@ struct LoadProfile
 	inline static thread_local LoadProfile *active = nullptr;
 	LoadProfile *previous = active;
 	double shader = 0;
+	// A factory miss can still reuse a live shader from another instancer.
+	int shaderMisses = 0, shaderCreations = 0;
+	int materials = 0, firstBindings = 0, textureBindings = 0;
+	double materialNew = 0, firstBind = 0, reuseBind = 0, parameters = 0;
 	double prototype = 0, mesh = 0, geometry = 0, material = 0, decode = 0, texture = 0;
 	LoadProfile() { active = this; }
 	~LoadProfile() { active = previous; }

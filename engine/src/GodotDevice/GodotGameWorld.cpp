@@ -1851,6 +1851,15 @@ Dictionary GameWorld::load_internal(const LiveGame::Options &loIn, const String 
 	resources["geometry_submit_ms"] = profile.geometry;
 	resources["material_ms"] = profile.material;
 	resources["shader_resource_ms"] = profile.shader;
+	resources["shader_factory_misses"] = profile.shaderMisses;
+	resources["shader_creations"] = profile.shaderCreations;
+	resources["material_creations"] = profile.materials;
+	resources["material_texture_bindings"] = profile.textureBindings;
+	resources["material_allocate_ms"] = profile.materialNew;
+	resources["material_new_shader_binds"] = profile.firstBindings;
+	resources["material_new_shader_bind_ms"] = profile.firstBind;
+	resources["material_reused_shader_bind_ms"] = profile.reuseBind;
+	resources["material_parameters_ms"] = profile.parameters;
 	resources["texture_read_decode_ms"] = profile.decode;
 	resources["texture_submit_ms"] = profile.texture;
 	report["resource_timings_ms"] = resources;

@@ -359,6 +359,7 @@ std::shared_ptr<const Ref<Shader>> sharedShader(const std::string &name, const W
 	shader.instantiate();
 	SetShaderCode(shader.ptr(), toGodot(id.second), String("W3D material ") + String(name.c_str()));
 	auto owner = std::make_shared<const Ref<Shader>>(shader);
+	if (LoadProfile::active) ++LoadProfile::active->shaderCreations;
 	entries[id] = owner;
 	return owner;
 }
@@ -373,6 +374,7 @@ Ref<Shader> W3DMaterialFactory::Get_Shader(const W3DShaderKey &key)
 	{
 		return it->second;
 	}
+	if (LoadProfile::active) ++LoadProfile::active->shaderMisses;
 	LoadTimer shaderTime(&LoadProfile::shader);
 	const auto owner = sharedShader(id, key, samplers);
 	ShaderOwners.push_back(owner);
@@ -1116,8 +1118,25 @@ W3DMaterialResult W3DMaterialFactory::Create(const MeshRenderData &mesh, const M
 		return out;
 	}
 	Ref<ShaderMaterial> mat;
+	LoadTimer allocation(&LoadProfile::materialNew);
 	mat.instantiate();
-	mat->set_shader(Get_Shader(key));
+	allocation.finish();
+	// The renderer may defer work until the first material uses a shader.
+	// Keep that call separate from shader creation and texture loading.
+	auto *profile = LoadProfile::active;
+	const int created = profile ? profile->shaderCreations : 0;
+	const Ref<Shader> shader = Get_Shader(key);
+	const bool first = profile && profile->shaderCreations != created;
+	if (profile)
+	{
+		++profile->materials;
+		profile->textureBindings += int(key.Tex[0]) + int(key.Tex[1]) + int(key.NormalMap) + int(key.HouseColor);
+		if (first) ++profile->firstBindings;
+	}
+	LoadTimer binding(first ? &LoadProfile::firstBind : &LoadProfile::reuseBind);
+	mat->set_shader(shader);
+	binding.finish();
+	LoadTimer parameters(&LoadProfile::parameters);
 	mat->set_shader_parameter("w3d_diffuse", Vector4(diffuse.r, diffuse.g, diffuse.b, diffuse.a));
 	mat->set_shader_parameter("w3d_ambient_mat", Vector3(ambientMat.r, ambientMat.g, ambientMat.b));
 	mat->set_shader_parameter("w3d_emissive", Vector3(emissive.r, emissive.g, emissive.b));
@@ -1163,6 +1182,7 @@ W3DMaterialResult W3DMaterialFactory::Create(const MeshRenderData &mesh, const M
 			out.Mappers.push_back(b);
 		}
 	}
+	parameters.finish();
 	out.Material = mat;
 	out.Key = key;
 	return out;
