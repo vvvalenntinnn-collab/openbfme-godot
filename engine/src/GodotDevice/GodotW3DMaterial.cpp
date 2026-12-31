@@ -57,6 +57,7 @@ Error decodeTexture(const Ref<Image> &image, const PackedByteArray &buffer, bool
 			return image->load_jpg_from_buffer(buffer);
 		}
 	}
+	LoadTimer codec(dds ? &LoadProfile::dds : &LoadProfile::tga);
 	return dds ? image->load_dds_from_buffer(buffer) : image->load_tga_from_buffer(buffer);
 }
 
@@ -571,12 +572,14 @@ Ref<Texture2D> W3DMaterialFactory::Load_Texture(const std::string &name, std::ve
 	std::vector<std::uint8_t> bytes;
 	std::string error;
 	LoadTimer decodeTime(&LoadProfile::decode);
+	LoadTimer readTime(&LoadProfile::sourceRead);
 	if (!Fs.readFile(res.Path, bytes, &error))
 	{
 		errors.push_back("texture " + name + ": " + error);
 		TextureErrors.push_back(errors.back());
 		return Ref<Texture2D>();
 	}
+	readTime.finish();
 	PackedByteArray buffer;
 	buffer.resize((int64_t)bytes.size());
 	if (!bytes.empty()) std::memcpy(buffer.ptrw(), bytes.data(), bytes.size());
@@ -589,7 +592,9 @@ Ref<Texture2D> W3DMaterialFactory::Load_Texture(const std::string &name, std::ve
 	{
 		AptArchiveFileSource source(Fs);
 		bool paired = false;
+		LoadTimer packedTime(&LoadProfile::packed);
 		image = loadPackedTexture(source, res.Path.substr(0, res.Path.size() - 4), &paired, &buffer);
+		packedTime.finish();
 		err = image.is_valid() ? OK : ERR_FILE_CORRUPT;
 		if (paired)
 		{
@@ -608,9 +613,12 @@ Ref<Texture2D> W3DMaterialFactory::Load_Texture(const std::string &name, std::ve
 	}
 	if (!image->has_mipmaps() && !image->is_compressed())
 	{
+		LoadTimer mipTime(&LoadProfile::mipmaps);
 		image->generate_mipmaps();
 	}
+	LoadTimer reductionTime(&LoadProfile::reduction);
 	Reduce_Image(image, reduction); // lane OPTS-2
+	reductionTime.finish();
 	decodeTime.finish();
 	LoadTimer textureTime(&LoadProfile::texture);
 	Ref<ImageTexture> tex = ImageTexture::create_from_image(image);
@@ -695,12 +703,14 @@ Ref<Texture2D> W3DMaterialFactory::Recolored_House_Texture(const std::string &na
 	else
 	{
 		std::vector<std::uint8_t> bytes;
+		LoadTimer readTime(&LoadProfile::sourceRead);
 		if (!Fs.readFile(res.Path, bytes, &error))
 		{
 			errors.push_back("texture " + name + ": " + error);
 			TextureErrors.push_back(errors.back());
 			return Ref<Texture2D>();
 		}
+		readTime.finish();
 		PackedByteArray buffer;
 		buffer.resize((int64_t)bytes.size());
 		if (!bytes.empty()) std::memcpy(buffer.ptrw(), bytes.data(), bytes.size());
@@ -708,7 +718,9 @@ Ref<Texture2D> W3DMaterialFactory::Recolored_House_Texture(const std::string &na
 		Error err;
 		if (res.Path.size()>=4 && res.Path.substr(res.Path.size()-4)==".jpg") {
 		 AptArchiveFileSource source(Fs);bool paired=false;
-		 image=loadPackedTexture(source,res.Path.substr(0,res.Path.size()-4),&paired,&buffer);
+		 LoadTimer packedTime(&LoadProfile::packed);
+		 image = loadPackedTexture(source,res.Path.substr(0,res.Path.size()-4),&paired,&buffer);
+		 packedTime.finish();
 		 err=image.is_valid() ? OK : ERR_FILE_CORRUPT;
 		 if (paired) {
 		  const std::string note = "[S-1482] house texture " + res.Path + ": packed PNG colour multiplication and alpha replacement are inferred; the loader merge was not read";
@@ -737,8 +749,11 @@ Ref<Texture2D> W3DMaterialFactory::Recolored_House_Texture(const std::string &na
 			SharedTextures->rememberHouseSource(res.Path, { px, image->get_width(), image->get_height(),
 				note == PackedHouseTextureNotes.end() ? std::string() : note->second });
 		}
+		LoadTimer recolorTime(&LoadProfile::recolor);
 		Recolor_House_Pixels(params, px.ptrw(), (std::size_t)(px.size() / 4));
+		recolorTime.finish();
 		image->set_data(image->get_width(), image->get_height(), false, Image::FORMAT_RGBA8, px);
+		LoadTimer mipTime(&LoadProfile::mipmaps);
 		image->generate_mipmaps();
 	}
 	else
@@ -746,10 +761,13 @@ Ref<Texture2D> W3DMaterialFactory::Recolored_House_Texture(const std::string &na
 		notes.push_back("house colour texture " + name + " is not A8R8G8B8: not recoloured (RW 0x531C77 leaves other formats)");
 		if (!image->has_mipmaps() && !image->is_compressed())
 		{
+			LoadTimer mipTime(&LoadProfile::mipmaps);
 			image->generate_mipmaps();
 		}
 	}
+	LoadTimer reductionTime(&LoadProfile::reduction);
 	Reduce_Image(image, reduction); // lane OPTS-2
+	reductionTime.finish();
 	decodeTime.finish();
 	LoadTimer textureTime(&LoadProfile::texture);
 	Ref<ImageTexture> tex = ImageTexture::create_from_image(image);

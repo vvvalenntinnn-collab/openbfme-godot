@@ -1861,6 +1861,13 @@ Dictionary GameWorld::load_internal(const LiveGame::Options &loIn, const String 
 	resources["material_reused_shader_bind_ms"] = profile.reuseBind;
 	resources["material_parameters_ms"] = profile.parameters;
 	resources["texture_read_decode_ms"] = profile.decode;
+	resources["texture_source_read_ms"] = profile.sourceRead;
+	resources["texture_dds_decode_ms"] = profile.dds;
+	resources["texture_tga_decode_ms"] = profile.tga;
+	resources["texture_packed_load_ms"] = profile.packed;
+	resources["texture_mipmaps_ms"] = profile.mipmaps;
+	resources["texture_reduction_ms"] = profile.reduction;
+	resources["texture_recolor_ms"] = profile.recolor;
 	resources["texture_submit_ms"] = profile.texture;
 	report["resource_timings_ms"] = resources;
 	report["ok"] = errors.is_empty();

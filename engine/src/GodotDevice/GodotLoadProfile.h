@@ -16,6 +16,8 @@ struct LoadProfile
 	int materials = 0, firstBindings = 0, textureBindings = 0;
 	double materialNew = 0, firstBind = 0, reuseBind = 0, parameters = 0;
 	double prototype = 0, mesh = 0, geometry = 0, material = 0, decode = 0, texture = 0;
+	// Subsets of the W3D texture total. Packed JPEG includes its companion PNG read and merge.
+	double sourceRead = 0, dds = 0, tga = 0, packed = 0, mipmaps = 0, reduction = 0, recolor = 0;
 	LoadProfile() { active = this; }
 	~LoadProfile() { active = previous; }
 };
