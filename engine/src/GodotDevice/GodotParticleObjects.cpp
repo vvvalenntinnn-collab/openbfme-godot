@@ -44,6 +44,7 @@ void ParticleObjects::setup(Node3D &parent, const Ref<RetailFileSystem> &fs)
 	}
 	m_models.clear();
 	m_live.clear();
+	m_stats = {};
 	m_instancer = memnew(W3DInstancer);
 	m_instancer->set_name("ParticleObjects");
 	m_instancer->set_shadow_receiving(true);
@@ -100,15 +101,14 @@ void ParticleObjects::warm(const FXParticleSystemTemplateStore &templates, Shade
 	m_instancer->warm_shaders(models, out);
 }
 
-void ParticleObjects::update(const std::vector<RenderObjectPlacement> &placements, double seconds)
+void ParticleObjects::update(ParticleSystemManager &particles, double seconds)
 {
-	if (!m_instancer || (placements.empty() && m_live.empty()))
+	if (!m_instancer)
 	{
 		return;
 	}
 	++m_pass;
-	for (const RenderObjectPlacement &p : placements)
-	{
+	VisitRenderObjects(particles, [this](const RenderObjectPlacement &p) {
 		Live &live = m_live[{ p.system, p.particle }];
 		live.pass = m_pass;
 		const Transform3D transform = toGodotSpace(p.transform);
@@ -119,18 +119,24 @@ void ParticleObjects::update(const std::vector<RenderObjectPlacement> &placement
 			if (live.model->waiting.empty())
 			{
 				live.instance = live.model->id < 0 ? -1 : m_instancer->add_instance(live.model->id, transform, clip, p.clipStart, 1.0);
+				if (live.instance >= 0) ++m_stats.created;
 				m_instancer->set_instance_shadow_caster(live.instance, ObjectShadow::CASTER_MAPPING); // retail's shadow map draws the whole scene (ObjectShadow.h)
 			}
 			else
 			{
 				live.instance = live.model->waiting.back();
 				live.model->waiting.pop_back();
+				++m_stats.reused;
 				m_instancer->set_instance_clip(live.instance, clip, p.clipStart, 1.0);
 				m_instancer->set_instance_opacity(live.instance, 1.0);
 			}
 		}
 		m_instancer->set_instance_transform(live.instance, transform);
 		m_instancer->set_instance_particle_material(live.instance, materialOf(p));
+	});
+	if (m_live.empty())
+	{
+		return;
 	}
 	for (auto it = m_live.begin(); it != m_live.end();)
 	{
@@ -144,9 +150,12 @@ void ParticleObjects::update(const std::vector<RenderObjectPlacement> &placement
 			m_instancer->set_instance_opacity(it->second.instance, 0.0); // not drawn
 			m_instancer->set_instance_clip(it->second.instance, String(), 0.0, 1.0); // nor posed
 			it->second.model->waiting.push_back(it->second.instance);
+			++m_stats.released;
 		}
 		it = m_live.erase(it);
 	}
+	const int64_t active = m_stats.created + m_stats.reused - m_stats.released;
+	if (active > m_stats.peak) m_stats.peak = active;
 	m_instancer->set_global_time(seconds);
 	m_instancer->update_now();
 }

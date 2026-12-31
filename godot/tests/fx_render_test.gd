@@ -399,12 +399,14 @@ func _case_culling() -> void:
 ## A DRAWABLE system draws one W3D model per particle (RenderObjectDraw): the particle's colour times its alpha replaces the emissive of retail's additive
 ## ExBalrogLight, a dead particle's model goes and the next particle takes it over with its own colour.
 func _case_render_objects(fs: RefCounted) -> void:
+	_fx.set_batch_summary(true)
 	_fx.clear()
 	await _settle()
 	_check(_lit() == Vector3i.ZERO, "render objects: nothing before %s" % _lit())
 	_play(_define_model(Color(1, 0, 0), 1.0), Vector3.ZERO)
 	await _settle()
 	var red := _lit()
+	var first: Dictionary = _fx.get_stats()
 	_check(int(_fx.get_stats().render_objects) == 1, "render objects: one model for one particle (%d)" % int(_fx.get_stats().render_objects))
 	_check(red.x > 200 and red.y == 0 and red.z == 0, "render objects: the model is lit in the particle's red only %s" % red)
 	_fx.clear()
@@ -413,6 +415,9 @@ func _case_render_objects(fs: RefCounted) -> void:
 	_play(_define_model(Color(0, 1, 0), 1.0), Vector3.ZERO)
 	await _settle()
 	var green := _lit()
+	var second: Dictionary = _fx.get_stats()
+	_check(second.render_objects_created == first.render_objects_created and second.render_objects_reused == first.render_objects_reused + 1, "render objects: green reuses red's instance")
+	_check(second.render_objects_released == first.render_objects_released + 1 and second.render_objects_waiting == first.render_objects_waiting, "render objects: the released instance left the waiting list")
 	_check(green.x == 0 and green.y > 200 and green.z == 0, "render objects: the next particle has its own colour %s" % green)
 	# one particle after the other, a gap between them: the model goes with the first, and the next one shows it again
 	_fx.clear()
@@ -447,6 +452,9 @@ func _case_render_objects(fs: RefCounted) -> void:
 	fs.set_asset_packs(PackedStringArray())
 	_fx.clear_texture_cache()
 	await _settle()
+	var fresh: Dictionary = _fx.get_stats()
+	_check(fresh.render_objects_created == 1 and fresh.render_objects_reused == 0 and fresh.render_objects_peak == 1, "render objects: remount resets the instance counts")
+	_fx.set_batch_summary(false)
 	_check(_lit().x > 200, "render objects: the game's model again %s" % _lit())
 	DirAccess.remove_absolute(dir.path_join("s3_lava.png"))
 	# two born in the same step (the model's texture scrolls), one above the other: alpha 0.2 and 0.4

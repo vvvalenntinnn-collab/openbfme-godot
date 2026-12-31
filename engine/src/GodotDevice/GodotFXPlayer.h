@@ -219,7 +219,7 @@ private:
 	Ref<ArrayMesh> m_gpuQuad;
 	double m_accumulator = 0.0;
 	bool m_paused = false;
-	double m_stepUs = 0.0, m_buildUs = 0.0, m_uploadUs = 0.0;
+	double m_stepUs = 0.0, m_buildUs = 0.0, m_uploadUs = 0.0, m_renderObjectsUs = 0.0;
 	// lane GPUPERF-3: the view the batches were built for (the cameras' planes) and the playback's state then: advance() rebuilds only when either
 	// changed or a particle step ran; set by anything that changes what is drawn outside a step (play, clear, the soft particles, the textures)
 	std::vector<Plane> cullPlanes() const;

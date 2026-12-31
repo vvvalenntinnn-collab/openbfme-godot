@@ -226,6 +226,34 @@ TEST_CASE("render object particles: a system places the first 0x200 of its parti
 	CHECK(placed.back().particle == particles[511]->particleID);
 }
 
+TEST_CASE("render object particles: streamed placements keep particle order and do not survive a reset")
+{
+	ModelSim sim(drawable("Pair", "    ParticleName = Rock.w3d\n    BurstCount = 2 2\n", "") +
+		drawable("Other", "    ParticleName = Ice.w3d\n    BurstCount = 1 1\n    Shader = W3D_ALPHA\n", ""));
+	sim.env.models.insert("Ice");
+	const auto pair = sim.spawn("Pair");
+	const auto other = sim.spawn("Other");
+	sim.step();
+	const auto particles = sim.particles(pair);
+	REQUIRE(particles.size() == 2u);
+	std::vector<RenderObjectPlacement> seen;
+	auto collect = [&](const RenderObjectPlacement &p) { seen.push_back(p); };
+	VisitRenderObjects(*sim.mgr, collect);
+	REQUIRE(seen.size() == 3u);
+	CHECK(seen[0].system == pair);
+	CHECK(seen[0].particle == particles[0]->particleID);
+	CHECK(seen[0].model == "Rock");
+	CHECK(seen[1].particle == particles[1]->particleID);
+	CHECK(seen[1].model == "Rock");
+	CHECK(seen[2].system == other);
+	CHECK(seen[2].model == "Ice");
+	CHECK(seen[2].shader == PARTICLE_SHADER_W3D_ALPHA);
+	sim.mgr->reset();
+	seen.clear();
+	VisitRenderObjects(*sim.mgr, collect);
+	CHECK(seen.empty());
+}
+
 TEST_CASE("render object particles: the packed material value and the shader that reads it (RW 0x965231)")
 {
 	CHECK(W3D_Pack_Particle_Material(W3DParticleMaterial::Authored, 1, 1, 1, 1) == 0.0f);

@@ -35,10 +35,18 @@ public:
 	// The models of every DRAWABLE template, built ahead of their first use, and their shaders
 	void warm(const FXParticleSystem::FXParticleSystemTemplateStore &templates, ShaderWarmup &out);
 	// `seconds`: the client time of the placements (RenderObjectClock)
-	void update(const std::vector<FXParticleSystem::RenderObjectPlacement> &placements, double seconds);
+	void update(FXParticleSystem::ParticleSystemManager &particles, double seconds);
 	int64_t count() const { return (int64_t)m_live.size(); }
 
+	// Instance transitions since setup. A released instance waits on its own model until reused or the instancer is freed.
+	struct Stats
+	{
+		int64_t created = 0, reused = 0, released = 0, peak = 0;
+	};
+	const Stats &stats() const { return m_stats; }
+
 private:
+	Stats m_stats;
 	struct Model
 	{
 		int64_t id = -1;

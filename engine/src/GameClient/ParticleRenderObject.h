@@ -9,6 +9,7 @@
 #include "Libraries/WWVegas/WWMath/matrix3d.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,10 @@ std::string RenderObjectName(const std::string &particleName);
 double RenderObjectClock(std::uint32_t clientFrame);
 
 // RW 0x964C00 (RotWK), 0x962DDB (BFME2): the DRAWABLE systems' particles, in list order
+// The visitor consumes each placement synchronously. It must not retain the reference or modify the manager.
+void VisitRenderObjects(ParticleSystemManager &manager, const std::function<void(const RenderObjectPlacement &)> &visit);
+
+// Owning snapshot for callers that need to keep the placements.
 std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &manager);
 
 } // namespace FXParticleSystem

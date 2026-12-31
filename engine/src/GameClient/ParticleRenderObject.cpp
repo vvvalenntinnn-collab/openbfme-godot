@@ -96,9 +96,8 @@ double RenderObjectClock(std::uint32_t clientFrame)
 	return clientFrame * (W3DEmitterWorld::kFrameLengthMs / 1000.0);
 }
 
-std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &manager)
+void VisitRenderObjects(ParticleSystemManager &manager, const std::function<void(const RenderObjectPlacement &)> &visit)
 {
-	std::vector<RenderObjectPlacement> out;
 	manager.forEachSystem([&](const ParticleSystem &s) {
 		const ModuleData *draw = s.drawModule();
 		if (!draw || draw->classId != MODULE_RENDER_OBJECT_DRAW || s.particleType() != PARTICLE_TYPE_DRAWABLE)
@@ -106,6 +105,7 @@ std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &man
 			return;
 		}
 		const RenderObjectDrawModuleData &data = static_cast<const RenderObjectDrawModuleData &>(*draw);
+		RenderObjectPlacement o;
 		int placed = 0;
 		for (int i = s.firstParticle(); i >= 0 && placed < kMaxPerSystem; i = manager.particle(i).sysNext)
 		{
@@ -114,13 +114,15 @@ std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &man
 			{
 				continue;
 			}
+			if (!placed)
+			{
+				o.system = s.id();
+				o.model = RenderObjectName(s.info().m_particleTypeName);
+				o.shader = s.shaderType();
+			}
 			++placed;
-			RenderObjectPlacement o;
-			o.system = s.id();
 			o.particle = p.particleID;
 			o.clipStart = -RenderObjectClock(p.createFrame);
-			o.model = RenderObjectName(s.info().m_particleTypeName);
-			o.shader = s.shaderType();
 			const bool sunk = data.m_sinkOnTerrainCollision && p.pos.z < manager.environment().groundHeight(p.pos.x, p.pos.y); // RW 0x964D65
 			o.transform = transformOf(s, p, sunk, data.m_sinkRate);
 			o.alpha = p.alpha.present ? p.alpha.alpha : 0.0f;
@@ -128,9 +130,15 @@ std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &man
 			{
 				o.color[k] = p.color.present ? p.color.color[k] * o.alpha : 0.0f;
 			}
-			out.push_back(std::move(o));
+			visit(o);
 		}
 	});
+}
+
+std::vector<RenderObjectPlacement> PlaceRenderObjects(ParticleSystemManager &manager)
+{
+	std::vector<RenderObjectPlacement> out;
+	VisitRenderObjects(manager, [&](const RenderObjectPlacement &placement) { out.push_back(placement); });
 	return out;
 }
 
